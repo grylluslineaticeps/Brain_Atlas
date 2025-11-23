@@ -1,0 +1,178 @@
+---
+title: "Brain Allometry with rCBU as a Covariate"
+author: "Avi Simon"
+date: "2025-11-21"
+output: html_document
+---
+Install the relevant packages
+```{r }
+library(ggplot2)
+library(dplyr)
+library(smatr)
+```
+Load the data tables containing both the raw brain volumes data and the key to the blinded data 
+
+```{r}
+setwd("~/Desktop/Comparative_brain_volumes/Data_Analysis/Data_table")
+Key = read.csv("Key copy.csv")
+Data=read.csv("Data_outlier_reinspection_plus_wholeBrain.csv")
+Merge = merge(Key, Data, by.x="Blinded.Number", by.y="Blind")
+Merge = subset(Merge, select=-Blinded.Number)
+```
+Make modifications to columns in the dataset 
+```{r}
+Merge$MB_Average = as.numeric(Merge$MB_Average)
+Merge$AL.Average = as.numeric(Merge$AL.Average)
+Merge$Lobula_Average = as.numeric(Merge$Lobula_Average)
+Merge$Medulla_Average = as.numeric(Merge$Medulla_Average)
+Merge$MB_Average_x2 = Merge$MB_Average*2
+Merge$AL_Average_x2 = Merge$AL.Average*2
+Merge$AL_Average_norm = Merge$AL.Average/Merge$rCBU
+Merge$Medulla_Average_norm = Merge$Medulla_Average/Merge$rCBU
+
+#Create a total brain volumes column
+Merge |> mutate(sum = rowSums(across(c(MB_Average_x2,AL_Average_x2, CX_total)))) -> Merge
+```
+First, plot femur against total brain (includes all neuropils)
+
+```{r}
+plot(Merge$Femur, Merge$sum, col=factor(interaction(Merge$Sex,Merge$Morph)), pch=19)
+abline(lm(sum[Morph=="LW" & Sex=="Female"] ~ Femur[Morph=="LW" & Sex=="Female"], Merge), col="black")
+abline(lm(sum[Morph=="LW" & Sex=="Male"] ~ Femur[Morph=="LW" & Sex=="Male"], Merge), col="green")
+abline(lm(sum[Morph=="SW" & Sex=="Female"] ~ Femur[Morph=="SW" & Sex=="Female"], Merge), col="red")
+abline(lm(sum[Morph=="SW" & Sex=="Male"] ~ Femur[Morph=="SW" & Sex=="Male"], Merge), col="blue")
+legend("topleft", legend=c("LW Female","LW Male", "SW Female", "SW Male"), col=c("black","green","red","blue"), pch=19)
+```
+
+First, we will include a maximal model with all the categorical and continuous variables. 
+```{r}
+m1<-lm(sum~Femur*Habitat*Morph*Sex, data=Merge)
+summary(m1)
+```
+
+We use the step function to remove variables and improve the model. 
+```{r}
+m2 <- step(m1, direction="backward")
+summary(m2)
+```
+
+
+Now we investigate allometry within the brain starting with the mushroom body. 
+```{r}
+plot(Merge$MB_Average ~ Merge$rCBU, col=factor(interaction(Merge$Morph,Merge$Sex)), pch=19)
+abline(lm(MB_Average[Morph=="LW" & Sex=="Female"] ~ rCBU[Morph=="LW" & Sex=="Female"], Merge), col="black")
+abline(lm(MB_Average[Morph=="LW" & Sex=="Male"] ~ rCBU[Morph=="LW" & Sex=="Male"], Merge), col="green")
+abline(lm(MB_Average[Morph=="SW" & Sex=="Female"] ~ rCBU[Morph=="SW" & Sex=="Female"], Merge), col="red")
+abline(lm(MB_Average[Morph=="SW" & Sex=="Male"] ~ rCBU[Morph=="SW" & Sex=="Male"], Merge), col="blue")
+legend("topleft", legend=c("LW Female","LW Male", "SW Female", "SW Male"), col=c("black","green","red","blue"), pch=19)
+```
+
+We run a maximal model for mushroom body allometry. 
+```{r}
+m1 <- lm(MB_Average ~ rCBU*Sex*Morph*Habitat, data=Merge)
+summary(m1)
+```
+
+Then, we do a stepwise model simplification.
+```{r}
+m2 <- step(m1, direction="backward")
+summary(m2)
+```
+It looks like morph and sex matter most for explaining this allometric line.
+So, we plot the data colored by morph and sex. 
+```{r}
+plot(Merge$MB_Average ~ Merge$rCBU, col=factor(interaction(Merge$Sex,Merge$Morph)), pch=19)
+abline(lm(MB_Average[Morph=="LW" & Sex=="Female"] ~ rCBU[Morph=="LW" & Sex=="Female"], Merge), col="black")
+abline(lm(MB_Average[Morph=="LW" & Sex=="Male"] ~ rCBU[Morph=="LW" & Sex=="Male"], Merge), col="green")
+abline(lm(MB_Average[Morph=="SW" & Sex=="Female"] ~ rCBU[Morph=="SW" & Sex=="Female"], Merge), col="red")
+abline(lm(MB_Average[Morph=="SW" & Sex=="Male"] ~ rCBU[Morph=="SW" & Sex=="Male"], Merge), col="blue")
+legend("topleft", legend=c("LW Female","LW Male", "SW Female", "SW Male"), col=c("black","green","red","blue"), pch=19)
+```
+Now we investigate antennal lobe allometry. 
+
+Implement a maximal mode...
+```{r}
+m1 <- lm(AL.Average ~ rCBU*Sex*Morph*Habitat, data=Merge)
+summary(m1)
+```
+And reduce it,
+```{r}
+m2 <- step(m1, direction="backward")
+summary(m2)
+```
+It looks like sex and habitat may matter for the scaling of this structure. 
+```{r}
+plot(Merge$AL.Average ~ Merge$rCBU, col=factor(interaction(Merge$Sex,Merge$Habitat)), pch=19)
+abline(lm(AL.Average[Sex=="Female" & Habitat=="Field"] ~ rCBU[Sex=="Female" & Habitat=="Field"], Merge), col="black")
+abline(lm(AL.Average[Sex=="Female" & Habitat=="Lab"] ~ rCBU[Sex=="Female" & Habitat=="Lab"], Merge), col="green")
+abline(lm(AL.Average[Sex=="Male" & Habitat=="Field"] ~ rCBU[Sex=="Male" & Habitat=="Field"], Merge), col="red")
+abline(lm(AL.Average[Sex=="Male" & Habitat=="Lab"] ~ rCBU[Sex=="Male" & Habitat=="Lab"], Merge), col="blue")
+legend("topleft", legend=c("Female Field","Female Lab", "Male Field", "Male Lab"), col=c("black","green","red","blue"), pch=19)
+```
+```
+Now, we inspect the allometry of the central complex. 
+```{r}
+plot(Merge$CX_total ~ Merge$rCBU, col=factor(interaction(Merge$Sex,Merge$Morph)), pch=19)
+legend("topleft", legend=c("LW Female","LW Male", "SW Female", "SW Male"), col=c("black","green","red","blue"), pch=19)
+```
+We run a maximal model for the allometry of this structure.
+```{r}
+m1 <- lm(CX_total ~ rCBU*Sex*Morph*Habitat, data=Merge)
+summary(m1)
+```
+And reduce this model
+```{r}
+m2 <- step(m1, direction="backward")
+summary(m2)
+```
+Now, we plot the data colored with by morph. 
+```{r}
+plot(Merge$CX_total ~ Merge$rCBU, col=factor(Merge$Morph), pch=19)
+abline(lm(CX_total[Morph=="LW"] ~ rCBU[Morph=="LW"], Merge), col="black")
+abline(lm(CX_total[Morph=="SW"] ~ rCBU[Morph=="SW"], Merge), col="red")
+legend("topleft", legend=c("LW ","SW"), col=c("black","red"), pch=19)
+
+plot(Merge$CX_upper ~ Merge$rCBU, col=factor(Merge$Morph), pch=19)
+abline(lm(CX_upper[Morph=="LW"] ~ rCBU[Morph=="LW"], Merge), col="black")
+abline(lm(CX_upper[Morph=="SW"] ~ rCBU[Morph=="SW"], Merge), col="red")
+legend("topleft", legend=c("LW ","SW"), col=c("black","red"), pch=19)
+
+plot(Merge$CX_middle ~ Merge$rCBU, col=factor(Merge$Morph), pch=19)
+abline(lm(CX_middle[Morph=="LW"] ~ rCBU[Morph=="LW"], Merge), col="black")
+abline(lm(CX_middle[Morph=="SW"] ~ rCBU[Morph=="SW"], Merge), col="red")
+legend("topleft", legend=c("LW ","SW"), col=c("black","red"), pch=19)
+```
+
+```{r}
+plot(Merge$Medulla_Average~Merge$rCBU, col=factor(interaction(Merge$Morph,Merge$Sex)), pch=19)
+m1 <- lm(Medulla_Average ~ rCBU*Sex*Morph*Habitat, data=Merge)
+summary(m1)
+m2 <- step(m1)
+summary(m2)
+plot(Merge$Medulla_Average~Merge$rCBU, col=factor(Merge$Morph), pch=19)
+abline(lm(Medulla_Average[Morph=="LW"] ~ rCBU[Morph=="LW"], Merge), col="black")
+abline(lm(Medulla_Average[Morph=="SW"] ~ rCBU[Morph=="SW"], Merge), col="red")
+legend("topleft", legend=c("LW ","SW"), col=c("black","red"), pch=19)
+plot(Merge$Lobula_Average~Merge$rCBU, col=factor(interaction(Merge$Morph,Merge$Sex)), pch=19)
+abline(lm(Lobula_Average[Morph=="LW" & Sex=="Female"] ~ rCBU[Morph=="LW" & Sex=="Female"], Merge), col="black")
+abline(lm(Lobula_Average[Morph=="LW" & Sex=="Male"] ~ rCBU[Morph=="LW" & Sex=="Male"], Merge), col="green")
+abline(lm(Lobula_Average[Morph=="SW" & Sex=="Female"] ~ rCBU[Morph=="SW" & Sex=="Female"], Merge), col="red")
+abline(lm(Lobula_Average[Morph=="SW" & Sex=="Male"] ~ rCBU[Morph=="SW" & Sex=="Male"], Merge), col="blue")
+legend("topleft", legend=c("LW Female","LW Male", "SW Female", "SW Male"), col=c("black","green","red","blue"), pch=19)
+m1 <- lm(Lobula_Average ~ rCBU*Sex*Morph*Habitat, data=Merge)
+summary(m1)
+m2 <- step(m1)
+summary(m2)
+```
+
+Now we investigate the relationship between olfaction and sight. 
+
+```{r}
+plot(Merge$Medulla_Average~Merge$AL.Average, col=factor(Merge$Morph), pch=19)
+plot(Merge$AL_Average_norm ~ Merge$Medulla_Average_norm, col=factor(Merge$Morph), pch=19)
+m1 <- lm(Merge$AL_Average_norm ~ Merge$Medulla_Average_norm*Sex*Morph*Habitat, data=Merge)
+summary(m1)
+m2 <- step(m1)
+summary(m2)
+```
+
